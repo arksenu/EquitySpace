@@ -17,13 +17,13 @@ import {
         className="min-h-screen max-h-screen items-stretch"
       >
         <ResizablePanel
-          defaultSize={20}
+          defaultSize={15}
           minSize={15}
           maxSize={25}
           className="flex-col"
         >
           <div className="flex h-[60px] items-center px-6 border-b">
-            <h1 className="text-lg font-semibold">PE Platform</h1>
+            <h1 className="text-2xl font-light">Arcadeous</h1>
           </div>
           <ScrollArea className="flex-1 py-4 px-2">
             <SidebarNav />
