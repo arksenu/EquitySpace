@@ -1,8 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ArrowLeft, Upload, FileText, AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
+import { ArrowLeft, Upload, FileText, AlertCircle, CheckCircle, Loader2, ChevronDown, ChevronUp, TrendingUp, FileSpreadsheet, Shield, DollarSign } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+
+interface AnalysisSection {
+  title: string;
+  content: string;
+  icon: React.ReactNode;
+}
 
 export default function DueDiligencePage() {
   const router = useRouter();
@@ -12,6 +18,12 @@ export default function DueDiligencePage() {
   const [processingStatus, setProcessingStatus] = useState<string>('');
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string>('');
+  const [expandedSections, setExpandedSections] = useState<{ [key: string]: boolean }>({
+    'Debt and Liquidity': true,
+    'MD&A': false,
+    'Financial Statements': false,
+    'Risk Factors': false
+  });
 
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault();
@@ -75,6 +87,126 @@ export default function DueDiligencePage() {
     return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i];
   };
 
+  const toggleSection = (sectionTitle: string) => {
+    setExpandedSections(prev => ({
+      ...prev,
+      [sectionTitle]: !prev[sectionTitle]
+    }));
+  };
+
+  const parseAnalysisIntoSections = (analysisText: string): AnalysisSection[] => {
+    const sections: AnalysisSection[] = [];
+
+    // Define section markers and their icons
+    const sectionConfig = [
+      {
+        markers: ['**Debt and Liquidity**', 'Debt and Liquidity', 'Debt & Liquidity'],
+        icon: <DollarSign className="h-5 w-5" />,
+        title: 'Debt and Liquidity'
+      },
+      {
+        markers: ['**MD&A**', 'MD&A', "Management's Discussion and Analysis"],
+        icon: <TrendingUp className="h-5 w-5" />,
+        title: 'MD&A'
+      },
+      {
+        markers: ['**Financial Statements**', 'Financial Statements', 'Financial Statement'],
+        icon: <FileSpreadsheet className="h-5 w-5" />,
+        title: 'Financial Statements'
+      },
+      {
+        markers: ['**Risk Factors**', 'Risk Factors', 'Risk Factor', 'Risks'],
+        icon: <Shield className="h-5 w-5" />,
+        title: 'Risk Factors'
+      }
+    ];
+
+    // Convert to string if it's an object
+    let textContent = typeof analysisText === 'string'
+      ? analysisText
+      : JSON.stringify(analysisText, null, 2);
+
+    // Clean up common escape sequences first
+    textContent = textContent.replace(/\\n/g, '\n');
+    textContent = textContent.replace(/\\\"/g, '"');
+    textContent = textContent.replace(/\\\\/g, '\\');
+
+    // Find all section positions
+    const sectionPositions: { index: number; config: any }[] = [];
+
+    for (const config of sectionConfig) {
+      let foundIndex = -1;
+
+      // Try each marker variant
+      for (const marker of config.markers) {
+        const index = textContent.indexOf(marker);
+        if (index !== -1) {
+          foundIndex = index;
+          break;
+        }
+      }
+
+      if (foundIndex !== -1) {
+        sectionPositions.push({ index: foundIndex, config });
+      }
+    }
+
+    // Sort sections by their position in the text
+    sectionPositions.sort((a, b) => a.index - b.index);
+
+    // Extract content for each section
+    for (let i = 0; i < sectionPositions.length; i++) {
+      const current = sectionPositions[i];
+      const next = sectionPositions[i + 1];
+
+      // Find the actual marker text that was used
+      let markerLength = 0;
+      for (const marker of current.config.markers) {
+        if (textContent.indexOf(marker, current.index) === current.index) {
+          markerLength = marker.length;
+          break;
+        }
+      }
+
+      const startIndex = current.index + markerLength;
+      const endIndex = next ? next.index : textContent.length;
+
+      let content = textContent.substring(startIndex, endIndex).trim();
+
+      // Clean up the content
+      content = content.replace(/^[:\-\s\\]+/, ''); // Remove leading special chars
+      content = content.replace(/\*\*/g, ''); // Remove markdown bold
+
+      sections.push({
+        title: current.config.title,
+        content: content || 'No data available for this section.',
+        icon: current.config.icon
+      });
+    }
+
+    // Add any missing sections with placeholders
+    for (const config of sectionConfig) {
+      if (!sections.find(s => s.title === config.title)) {
+        sections.push({
+          title: config.title,
+          content: 'No data available for this section.',
+          icon: config.icon
+        });
+      }
+    }
+
+    // If no sections were found at all, show the raw content
+    if (sections.every(s => s.content === 'No data available for this section.')) {
+      sections[0] = {
+        title: 'Analysis Results',
+        content: textContent,
+        icon: <FileText className="h-5 w-5" />
+      };
+    }
+
+    return sections;
+  };
+
   const processDocuments = async () => {
     if (uploadedFiles.length === 0) return;
 
@@ -125,27 +257,9 @@ export default function DueDiligencePage() {
       }
 
       if (data.success) {
-        console.log('=== FRONTEND DEBUG ===');
-        console.log('Full response data:', data);
-        console.log('Analysis field:', data.analysis);
-        console.log('Type of analysis:', typeof data.analysis);
-
-        // If analysis is a string, try to parse it
-        let finalResult = data.analysis;
-        if (typeof data.analysis === 'string') {
-          try {
-            finalResult = JSON.parse(data.analysis);
-            console.log('Parsed analysis:', finalResult);
-          } catch (e) {
-            console.log('Analysis is plain text, not JSON');
-          }
-        }
-
-        setResult(finalResult);
+        // Store the analysis result (already just out-6 from backend)
+        setResult(data.analysis);
         setProcessingStatus('Processing complete!');
-
-        // Log the file URLs for debugging
-        console.log('Files uploaded to:', data.fileUrls);
 
         // Clear files after successful processing
         setTimeout(() => {
@@ -311,17 +425,83 @@ export default function DueDiligencePage() {
 
         {/* Results Display */}
         {result && (
-          <div className="mb-6 p-6 rounded-lg border bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-900">
-            <div className="flex items-start gap-3 mb-4">
-              <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400 mt-0.5" />
-              <h3 className="text-lg font-medium text-green-900 dark:text-green-100">
-                Analysis Complete
-              </h3>
+          <div className="mb-6 space-y-4">
+            {/* Success Header */}
+            <div className="p-4 rounded-lg border bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-900">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
+                  <h3 className="text-lg font-medium text-green-900 dark:text-green-100">
+                    Analysis Complete
+                  </h3>
+                </div>
+                <div className="text-sm text-green-700 dark:text-green-300">
+                  {(() => {
+                    const sections = parseAnalysisIntoSections(result);
+                    const validSections = sections.filter(s => s.content !== 'No data available for this section.').length;
+                    return `${validSections} of ${sections.length} sections analyzed`;
+                  })()}
+                </div>
+              </div>
             </div>
-            <div className="bg-white dark:bg-gray-800 p-4 rounded-lg">
-              <pre className="text-sm whitespace-pre-wrap font-mono">
-                {JSON.stringify(result, null, 2)}
-              </pre>
+
+            {/* Analysis Sections */}
+            {(() => {
+              const sections = parseAnalysisIntoSections(result);
+              return sections.map((section, index) => (
+                <div key={index} className="rounded-lg border bg-card shadow-sm overflow-hidden">
+                  {/* Section Header */}
+                  <button
+                    onClick={() => toggleSection(section.title)}
+                    className="w-full px-6 py-4 flex items-center justify-between hover:bg-accent/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-primary/10 text-primary">
+                        {section.icon}
+                      </div>
+                      <h3 className="text-lg font-semibold">{section.title}</h3>
+                    </div>
+                    {expandedSections[section.title] ? (
+                      <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                    ) : (
+                      <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                    )}
+                  </button>
+
+                  {/* Section Content */}
+                  {expandedSections[section.title] && (
+                    <div className="border-t px-6 py-4">
+                      <div className="prose dark:prose-invert max-w-none">
+                        <div className="bg-gray-50 dark:bg-gray-800/50 p-4 rounded-lg">
+                          <div className="whitespace-pre-wrap text-sm font-sans leading-relaxed text-gray-700 dark:text-gray-300">
+                            {section.content}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ));
+            })()}
+
+            {/* Export Options */}
+            <div className="flex justify-end gap-3 pt-4">
+              <button
+                onClick={() => {
+                  const blob = new Blob([typeof result === 'string' ? result : JSON.stringify(result, null, 2)], {
+                    type: 'application/json'
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `due-diligence-${Date.now()}.json`;
+                  a.click();
+                }}
+                className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 px-4"
+              >
+                <FileText className="mr-2 h-4 w-4" />
+                Export Analysis
+              </button>
             </div>
           </div>
         )}
