@@ -182,7 +182,7 @@ export default function DealWorkspacePage() {
           {filteredDeals.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {filteredDeals.map((deal) => (
-                <div key={deal.id} className="rounded-2xl border bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow">
+                <div key={deal.id} className="rounded-2xl border bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow" onClick={() => router.push(`/deal-workspaces/${deal.id}`)}>
                   <div className="p-6">
                     <div className="flex justify-between items-start gap-4">
                       <h2 className="text-lg font-light">{deal.title}</h2>

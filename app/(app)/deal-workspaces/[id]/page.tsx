@@ -1,6 +1,9 @@
-import { createClient } from '@/lib/supabase/server';
+'use client';
+
+import { createClient } from '@/lib/supabase/client';
 import { notFound } from 'next/navigation';
 import type { Workspace } from '@/lib/supabase/types';
+import { useRouter } from 'next/navigation';
 
 interface PageProps {
   params: Promise<{
@@ -11,6 +14,7 @@ interface PageProps {
 export default async function WorkspacePage({ params }: PageProps) {
   const { id } = await params;
   const supabase = await createClient();
+  
 
   // Fetch workspace data
   const { data: workspace, error } = await supabase
@@ -22,6 +26,10 @@ export default async function WorkspacePage({ params }: PageProps) {
 
   if (error || !workspace) {
     notFound();
+  }
+
+  if (workspace.sourced_chat.length) {
+    // router.push('/deal-workspaces/[id]/source');
   }
 
 
