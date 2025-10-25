@@ -75,28 +75,6 @@ export default function DueDiligencePage() {
     return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i];
   };
 
-  // Upload file to file.io and get public URL
-  const uploadToFileIO = async (file: File): Promise<string> => {
-    const formData = new FormData();
-    formData.append('file', file);
-
-    const response = await fetch('https://file.io', {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (!response.ok) {
-      throw new Error(`Failed to upload ${file.name} to file.io`);
-    }
-
-    const data = await response.json();
-    if (!data.success) {
-      throw new Error(`File.io upload failed for ${file.name}`);
-    }
-
-    return data.link;
-  };
-
   const processDocuments = async () => {
     if (uploadedFiles.length === 0) return;
 
@@ -105,53 +83,62 @@ export default function DueDiligencePage() {
     setResult(null);
 
     try {
-      // Step 1: Upload files to file.io and get public URLs
-      setProcessingStatus('Uploading documents...');
-      const uploadPromises = uploadedFiles.map(file => uploadToFileIO(file));
-      const fileUrls = await Promise.all(uploadPromises);
+      setProcessingStatus('Uploading and processing documents...');
 
-      // Step 2: Call Stack AI API
-      setProcessingStatus('Processing documents with Stack AI...');
-
-      const API_URL = "https://api.stack-ai.com/inference/v0/run/0f6941c5-f643-41a6-898e-dee64fefa544/68fd3c70b93a2ca0407b33ab";
-
-      // Get API key from environment variable
-      const apiKey = process.env.NEXT_PUBLIC_STACK_AI_API_KEY;
-
-      if (!apiKey) {
-        throw new Error('Stack AI API key not configured. Please add NEXT_PUBLIC_STACK_AI_API_KEY to your environment variables.');
-      }
-
-      const headers = {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      };
-
-      const payload = {
-        "doc-0": fileUrls,
-        "user_id": `user_${Date.now()}` // Generate a unique user ID for this session
-      };
-
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: headers,
-        body: JSON.stringify(payload)
+      // Create FormData with all files
+      const formData = new FormData();
+      uploadedFiles.forEach(file => {
+        formData.append('files', file);
       });
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Stack AI API error: ${response.status} - ${errorText}`);
+      // Call our API route which handles file.io upload and Stack AI processing
+      const response = await fetch('/api/tools/due-diligence', {
+        method: 'POST',
+        body: formData,
+      });
+
+      let data;
+      const responseText = await response.text();
+
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch (e) {
+        console.error('Failed to parse response:', e);
+        console.error('Response text:', responseText);
+        throw new Error('Server returned an invalid response. Check the terminal for server logs.');
       }
 
-      const data = await response.json();
-      setResult(data);
-      setProcessingStatus('Processing complete!');
+      if (!response.ok) {
+        console.error('API Error Status:', response.status);
+        console.error('API Error Data:', data);
+        console.error('Response Text:', responseText);
 
-      // Clear files after successful processing
-      setTimeout(() => {
-        setUploadedFiles([]);
-        setProcessingStatus('');
-      }, 2000);
+        // Provide more detailed error messages
+        if (response.status === 401) {
+          throw new Error('Authentication failed. Please check your Stack AI API key in .env.local');
+        } else if (response.status === 503) {
+          throw new Error('File hosting services are temporarily unavailable. Please try again in a few moments.');
+        } else if (response.status === 500 && data.error) {
+          throw new Error(data.error);
+        }
+        throw new Error(data.error || `Server error (${response.status}). Check terminal logs for details.`);
+      }
+
+      if (data.success) {
+        setResult(data.analysis);
+        setProcessingStatus('Processing complete!');
+
+        // Log the file URLs for debugging
+        console.log('Files uploaded to:', data.fileUrls);
+
+        // Clear files after successful processing
+        setTimeout(() => {
+          setUploadedFiles([]);
+          setProcessingStatus('');
+        }, 2000);
+      } else {
+        throw new Error(data.error || 'Processing failed');
+      }
 
     } catch (error: any) {
       console.error('Processing error:', error);
@@ -350,23 +337,28 @@ export default function DueDiligencePage() {
           </button>
         </div>
 
-        {/* API Key Info */}
-        <div className="mt-8 p-4 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 mt-0.5" />
-            <div className="text-sm">
-              <p className="font-medium text-amber-900 dark:text-amber-100 mb-1">
-                API Configuration Required
-              </p>
-              <p className="text-amber-800 dark:text-amber-200">
-                To use this tool, add your Stack AI API key to the environment variables:
-              </p>
-              <code className="block mt-2 p-2 bg-amber-100 dark:bg-amber-900/30 rounded text-xs">
-                NEXT_PUBLIC_STACK_AI_API_KEY=your_api_key_here
-              </code>
+        {/* API Info */}
+        {!process.env.NEXT_PUBLIC_STACK_AI_API_KEY && (
+          <div className="mt-8 p-4 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-medium text-amber-900 dark:text-amber-100 mb-1">
+                  API Configuration Required
+                </p>
+                <p className="text-amber-800 dark:text-amber-200">
+                  To use this tool, ensure your Stack AI API key is configured in your environment variables:
+                </p>
+                <code className="block mt-2 p-2 bg-amber-100 dark:bg-amber-900/30 rounded text-xs">
+                  NEXT_PUBLIC_STACK_AI_API_KEY=your_api_key_here
+                </code>
+                <p className="text-amber-800 dark:text-amber-200 mt-2">
+                  Add this to your <code className="font-mono">.env.local</code> file and restart the development server.
+                </p>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
