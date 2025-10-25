@@ -1,76 +1,127 @@
 'use client';
 
-import { createClient } from '@/lib/supabase/client';
-import { notFound } from 'next/navigation';
-import type { Workspace } from '@/lib/supabase/types';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, use } from 'react';
+import { useRouter, notFound } from 'next/navigation';
+import { createClient } from '@supabase/supabase-js';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface PageProps {
-  params: Promise<{
-    id: string;
-  }>;
+  params: Promise<{ id: string }>;
 }
 
-export default async function WorkspacePage({ params }: PageProps) {
-  const { id } = await params;
-  const supabase = await createClient();
-  
+interface Workspace {
+  id: string;
+  title: string;
+  industry: string;
+  description: string;
+  created_at: string;
+  sourced_companies: any[];
+  sourced_chat: any[];
+}
 
-  // Fetch workspace data
-  const { data: workspace, error } = await supabase
-    .from('workspaces')
-    .select('*')
-    .eq('id', id)
-    .single();
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+export default function WorkspacePage({ params }: PageProps) {
+  const { id } = use(params);
+  const router = useRouter();
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  if (error || !workspace) {
-    notFound();
+  useEffect(() => {
+    const fetchWorkspace = async () => {
+      const { data, error } = await supabase
+        .from('workspaces')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (error || !data) {
+        notFound();
+        return;
+      }
+
+      if (data.sourced_chat.length > 0) {
+        router.push(`/deal-workspaces/${id}/source`);
+        return;
+      }
+
+      setWorkspace(data);
+      setIsLoading(false);
+    };
+
+    fetchWorkspace();
+  }, [id, router]);
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center items-center min-h-screen">
+        <Skeleton className="h-40 w-80 rounded-lg" />
+      </div>
+    );
   }
 
-  if (workspace.sourced_chat.length) {
-    // router.push('/deal-workspaces/[id]/source');
-  }
-
+  if (!workspace) return null;
 
   return (
-    <div className="min-h-screen w-full bg-background p-4 sm:p-8 md:p-12">
-      <div className="max-w-6xl mx-auto">
-        {/* Temporary placeholder UI - will be replaced by team member */}
-        <div className="bg-card rounded-lg p-6 shadow-sm">
-          <h1 className="text-3xl font-semibold mb-2">{workspace.title}</h1>
-          <p className="text-muted-foreground mb-4">{workspace.industry}</p>
-          <p className="text-lg mb-6">{workspace.description}</p>
+    <div className="flex justify-center items-center min-h-screen p-6 bg-background">
+      <Card className="w-full max-w-lg border-none shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-3xl font-semibold">{workspace.title}</CardTitle>
+          <CardDescription className="text-muted-foreground capitalize">
+            {workspace.industry}
+          </CardDescription>
+        </CardHeader>
 
-          <div className="space-y-4">
-            <div className="p-4 bg-muted rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Workspace ID</p>
-              <p className="font-mono text-sm">{workspace.id}</p>
-            </div>
+        <CardContent className="space-y-6">
+          <p className="text-base leading-relaxed">{workspace.description}</p>
 
-            <div className="p-4 bg-muted rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Created</p>
-              <p className="text-sm">{new Date(workspace.created_at).toLocaleString()}</p>
-            </div>
+          <Separator />
 
-            <div className="p-4 bg-muted rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Companies Sourced</p>
-              <p className="text-2xl font-semibold">{workspace.sourced_companies.length}</p>
-            </div>
-
-            <div className="p-4 bg-muted rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Chat Messages</p>
-              <p className="text-2xl font-semibold">{workspace.sourced_chat.length}</p>
-            </div>
+          <div className="flex justify-between text-sm text-muted-foreground">
+            <span>Created</span>
+            <span>{new Date(workspace.created_at).toLocaleDateString()}</span>
           </div>
 
-          <div className="mt-8 p-4 bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-900 rounded-lg">
-            <p className="text-sm text-yellow-800 dark:text-yellow-200">
-              🚧 This workspace page is under development. Full functionality coming soon!
-            </p>
+          <div className="flex justify-between text-sm text-muted-foreground">
+            <span>Companies Sourced</span>
+            <span className="font-medium text-foreground">
+              {workspace.sourced_companies.length}
+            </span>
           </div>
-        </div>
-      </div>
+
+          <div className="flex justify-between text-sm text-muted-foreground">
+            <span>Chat Messages</span>
+            <span className="font-medium text-foreground">
+              {workspace.sourced_chat.length}
+            </span>
+          </div>
+
+          <Separator />
+
+          <div className="flex gap-4 pt-4">
+            <Button
+              className="flex-1"
+              onClick={() => router.push('/lbo-assistant')}
+            >
+              LBO Agent
+            </Button>
+            <Button
+              variant="secondary"
+              className="flex-1"
+              onClick={() =>
+                router.push(`/deal-workspaces/${workspace.id}/source`)
+              }
+            >
+              Sourcing Agent
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
