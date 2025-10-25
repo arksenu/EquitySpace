@@ -7,6 +7,7 @@ import {
   Briefcase,
   MessageSquare,
   Settings,
+  Hammer
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -28,9 +29,9 @@ const navItems = [
     icon: MessageSquare,
   },
   {
-    label: "Settings",
-    href: "/settings",
-    icon: Settings,
+    label: "Tools",
+    href: "/tools",
+    icon: Hammer,
   },
 ];
 
