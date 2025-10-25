@@ -125,7 +125,23 @@ export default function DueDiligencePage() {
       }
 
       if (data.success) {
-        setResult(data.analysis);
+        console.log('=== FRONTEND DEBUG ===');
+        console.log('Full response data:', data);
+        console.log('Analysis field:', data.analysis);
+        console.log('Type of analysis:', typeof data.analysis);
+
+        // If analysis is a string, try to parse it
+        let finalResult = data.analysis;
+        if (typeof data.analysis === 'string') {
+          try {
+            finalResult = JSON.parse(data.analysis);
+            console.log('Parsed analysis:', finalResult);
+          } catch (e) {
+            console.log('Analysis is plain text, not JSON');
+          }
+        }
+
+        setResult(finalResult);
         setProcessingStatus('Processing complete!');
 
         // Log the file URLs for debugging

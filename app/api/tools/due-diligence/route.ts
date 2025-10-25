@@ -183,10 +183,57 @@ export async function POST(request: NextRequest) {
     const stackAiData = await stackAiResponse.json();
     console.log('Stack AI response received successfully');
 
+    // DEBUG: Log the EXACT structure
+    console.log('Type of stackAiData:', typeof stackAiData);
+    console.log('Keys in stackAiData:', Object.keys(stackAiData));
+    console.log('Full stackAiData structure:', JSON.stringify(stackAiData, null, 2));
+
+    // Check if the response is wrapped in another object
+    const actualData = stackAiData.outputs || stackAiData.data || stackAiData;
+
+    // Log what we received (for debugging)
+    const outputKeys = Object.keys(actualData).filter(key => key.startsWith('out-'));
+    console.log('Stack AI returned outputs:', outputKeys);
+
+    // ONLY return out-6, nothing else
+    let finalAnalysis;
+    if (actualData['out-6']) {
+      console.log('FOUND out-6! Extracting it now...');
+      console.log('out-6 type:', typeof actualData['out-6']);
+      console.log('out-6 content preview:', JSON.stringify(actualData['out-6']).substring(0, 200));
+
+      // If out-6 is a string, just return it
+      // If it's an object, stringify it
+      finalAnalysis = typeof actualData['out-6'] === 'string'
+        ? actualData['out-6']
+        : JSON.stringify(actualData['out-6']);
+    } else {
+      console.warn('out-6 not found in response, looking for last output...');
+      console.log('actualData keys:', Object.keys(actualData));
+
+      // Find the highest numbered output
+      const outputKeys = Object.keys(actualData)
+        .filter(key => key.startsWith('out-'))
+        .sort((a, b) => {
+          const numA = parseInt(a.replace('out-', ''));
+          const numB = parseInt(b.replace('out-', ''));
+          return numB - numA;
+        });
+
+      if (outputKeys.length > 0) {
+        const lastOutput = outputKeys[0];
+        console.log(`Using ${lastOutput} as final output`);
+        finalAnalysis = actualData[lastOutput];
+      } else {
+        console.log('No out- keys found, returning full response');
+        finalAnalysis = JSON.stringify(actualData);
+      }
+    }
+
     return NextResponse.json({
       success: true,
       fileUrls: fileUrls,
-      analysis: stackAiData
+      analysis: finalAnalysis  // This should ONLY be the out-6 content
     });
 
   } catch (error: any) {
