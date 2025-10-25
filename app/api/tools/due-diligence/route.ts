@@ -215,6 +215,17 @@ export async function POST(request: NextRequest) {
       finalAnalysis = JSON.stringify(finalAnalysis, null, 2);
     }
 
+    // Clean up the analysis text if it's wrapped in quotes
+    if (finalAnalysis.startsWith('"') && finalAnalysis.endsWith('"')) {
+      finalAnalysis = finalAnalysis.substring(1, finalAnalysis.length - 1);
+    }
+
+    // Unescape common escape sequences
+    finalAnalysis = finalAnalysis.replace(/\\n/g, '\n');
+    finalAnalysis = finalAnalysis.replace(/\\"/g, '"');
+    finalAnalysis = finalAnalysis.replace(/\\'/g, "'");
+    finalAnalysis = finalAnalysis.replace(/\\\\/g, '\\');
+
     return NextResponse.json({
       success: true,
       fileUrls: fileUrls,

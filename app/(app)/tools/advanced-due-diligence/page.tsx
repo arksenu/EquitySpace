@@ -129,7 +129,13 @@ export default function DueDiligencePage() {
     // Clean up common escape sequences first
     textContent = textContent.replace(/\\n/g, '\n');
     textContent = textContent.replace(/\\\"/g, '"');
+    textContent = textContent.replace(/\\'/g, "'");
     textContent = textContent.replace(/\\\\/g, '\\');
+
+    // If the entire response is wrapped in quotes, remove them
+    if (textContent.startsWith('"') && textContent.endsWith('"')) {
+      textContent = textContent.substring(1, textContent.length - 1);
+    }
 
     // Find all section positions
     const sectionPositions: { index: number; config: any }[] = [];
@@ -173,9 +179,40 @@ export default function DueDiligencePage() {
 
       let content = textContent.substring(startIndex, endIndex).trim();
 
-      // Clean up the content
+      // Clean up the content more aggressively
       content = content.replace(/^[:\-\s\\]+/, ''); // Remove leading special chars
       content = content.replace(/\*\*/g, ''); // Remove markdown bold
+      content = content.replace(/^["']+|["']+$/g, ''); // Remove leading/trailing quotes
+      content = content.replace(/\\"/g, '"'); // Fix escaped quotes
+      content = content.replace(/\\'/g, "'"); // Fix escaped apostrophes
+      content = content.replace(/\\\\/g, '\\'); // Fix escaped backslashes
+      content = content.trim(); // Final trim
+
+      // Remove any weird quote patterns at the start and end
+      if (content.startsWith('": "') || content.startsWith('":"')) {
+        content = content.substring(content.indexOf('"') + 1);
+      }
+      if (content.endsWith('",') || content.endsWith('"')) {
+        content = content.substring(0, content.lastIndexOf('"'));
+      }
+
+      // Clean up any remaining quote patterns
+      content = content.replace(/^:\s*"/, ''); // Remove leading ': "'
+      content = content.replace(/",$/, ''); // Remove trailing '",'
+      content = content.replace(/^"/, ''); // Remove leading quote
+      content = content.replace(/"$/, ''); // Remove trailing quote
+
+      // One more pass to clean up any lingering quotes
+      content = content.trim();
+      if (content.startsWith('": "')) {
+        content = content.substring(4);
+      }
+      if (content.startsWith('"')) {
+        content = content.substring(1);
+      }
+      if (content.endsWith('"')) {
+        content = content.substring(0, content.length - 1);
+      }
 
       sections.push({
         title: current.config.title,
@@ -470,13 +507,9 @@ export default function DueDiligencePage() {
 
                   {/* Section Content */}
                   {expandedSections[section.title] && (
-                    <div className="border-t px-6 py-4">
-                      <div className="prose dark:prose-invert max-w-none">
-                        <div className="bg-gray-50 dark:bg-gray-800/50 p-4 rounded-lg">
-                          <div className="whitespace-pre-wrap text-sm font-sans leading-relaxed text-gray-700 dark:text-gray-300">
-                            {section.content}
-                          </div>
-                        </div>
+                    <div className="border-t px-6 py-6">
+                      <div className="text-base leading-relaxed text-gray-700 dark:text-gray-300">
+                        {section.content}
                       </div>
                     </div>
                   )}
