@@ -19,9 +19,11 @@ export default async function WorkspacePage({ params }: PageProps) {
     .eq('id', id)
     .single();
 
+
   if (error || !workspace) {
     notFound();
   }
+
 
   return (
     <div className="min-h-screen w-full bg-background p-4 sm:p-8 md:p-12">

@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { Search, Plus } from 'lucide-react';
 import Loading from '@/components/loading/loading'
+import { useRouter } from 'next/navigation'
 
 // --- Type Definition ---
 // Based on your provided schema
@@ -73,6 +74,7 @@ export default function DealWorkspacePage() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
 
   // Removed: const router = useRouter();
   // 'next/navigation' is not available in this environment.
@@ -167,6 +169,7 @@ export default function DealWorkspacePage() {
             <button
               className="inline-flex items-center justify-center rounded-md text-sm font-light ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 flex-shrink-0"
               // onClick logic removed as router is not available
+              onClick={() => router.push('/deal-workspaces/create')}
               disabled // Disable button as routing is not available
               title="Routing is disabled in this environment"
             >
