@@ -214,6 +214,66 @@ export default function DueDiligencePage() {
         content = content.substring(0, content.length - 1);
       }
 
+      // CRITICAL FIX: Remove JSON metadata artifacts
+      // Look for patterns that indicate embedded JSON metadata
+      // This typically appears at the end of content with patterns like:
+      // - "citations": [
+      // - "source_id": "
+      // - "position": {
+      // - }, "citations"
+      // - # followed by numbers and periods (like "# 6. Other Information")
+
+      // First, try to find where the actual content ends and metadata begins
+      const metadataPatterns = [
+        /[\.\)]\s*"\s*\}\s*[\},]/,  // End of sentence followed by JSON closing
+        /[\.\)]\s*"\s*,\s*"citations"/i,  // End followed by "citations"
+        /[\.\)]\s*#\s*\d+\./,  // End followed by # number.
+        /"?\s*\}\s*\},?\s*"?citations"?\s*:/i,  // JSON closing followed by citations
+        /"\s*\}\s*\},?\s*{?\s*"id"\s*:/i,  // JSON closing followed by id field
+        /"source_id"\s*:/i,  // source_id field
+        /"supabase_signed_url"\s*:/i,  // supabase URL field
+        /"position"\s*:\s*\{/i,  // position object
+        /"knowledge_base_id"\s*:/i,  // knowledge base field
+        /"external_source_url"\s*:/i,  // external source field
+        /"citation_source_type"\s*:/i,  // citation source type
+        /"source_mime_type"\s*:/i,  // mime type field
+        /"inode_id"\s*:/i,  // inode field
+        /\|\s*Term Loan\s*[A-Z]\s*\|/,  // Table-like data with pipes
+        /\|\s*----+/,  // Table separators
+        /Outstanding Debt \(in thousands\)\s*\|/i,  // Specific table headers
+      ];
+
+      // Find the earliest occurrence of any metadata pattern
+      let earliestMetadataIndex = content.length;
+      for (const pattern of metadataPatterns) {
+        const match = content.search(pattern);
+        if (match !== -1 && match < earliestMetadataIndex) {
+          earliestMetadataIndex = match;
+        }
+      }
+
+      // Also check for the specific pattern where proper text ends and garbage begins
+      // Look for a sentence ending (. or )) followed by weird patterns
+      const sentenceEndPattern = /([.!?)\]]+)\s*(?:"\s*}|}\s*"|#\s*\d|"\s*,\s*"citations|\|\s*[-]+|Outstanding\s+Debt)/;
+      const sentenceEndMatch = content.match(sentenceEndPattern);
+
+      if (sentenceEndMatch && sentenceEndMatch.index !== undefined) {
+        const endIndex = sentenceEndMatch.index + sentenceEndMatch[1].length;
+        if (endIndex < earliestMetadataIndex) {
+          earliestMetadataIndex = endIndex;
+        }
+      }
+
+      // If we found metadata, truncate the content before it
+      if (earliestMetadataIndex < content.length) {
+        content = content.substring(0, earliestMetadataIndex).trim();
+      }
+
+      // Additional cleanup: remove any remaining artifacts at the end
+      content = content.replace(/["}]+$/, ''); // Remove trailing quotes and braces
+      content = content.replace(/,\s*$/, ''); // Remove trailing comma
+      content = content.trim();
+
       sections.push({
         title: current.config.title,
         content: content || 'No data available for this section.',
