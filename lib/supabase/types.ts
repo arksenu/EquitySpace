@@ -1,87 +1,102 @@
 /**
- * TypeScript definitions for your Supabase database.
- * 
- * You can generate these types automatically from your Supabase project:
- * 1. Install the Supabase CLI: npm install -g supabase
- * 2. Login to Supabase: npx supabase login
- * 3. Generate types: npx supabase gen types typescript --project-id your-project-id > lib/supabase/types.ts
- * 
- * Or use the online generator:
- * https://supabase.com/dashboard/project/_/api/default
+ * TypeScript definitions for PE Analyst Hackathon Demo
+ * Supabase database schema for workspaces with sourced companies and chat
  */
 
-// Example type definitions - replace these with your actual database schema
+// Database schema types
 export type Database = {
   public: {
     Tables: {
-      profiles: {
+      workspaces: {
         Row: {
           id: string
-          created_at: string
-          updated_at: string
-          email: string | null
-          full_name: string | null
-          avatar_url: string | null
-          username: string | null
-        }
-        Insert: {
-          id: string
-          created_at?: string
-          updated_at?: string
-          email?: string | null
-          full_name?: string | null
-          avatar_url?: string | null
-          username?: string | null
-        }
-        Update: {
-          id?: string
-          created_at?: string
-          updated_at?: string
-          email?: string | null
-          full_name?: string | null
-          avatar_url?: string | null
-          username?: string | null
-        }
-      }
-      // Add more tables here as needed
-      posts: {
-        Row: {
-          id: string
-          created_at: string
-          updated_at: string
+          name: string
           title: string
-          content: string | null
-          published: boolean
-          author_id: string | null
+          description: string | null
+          industry: string | null
+          meta: WorkspaceMeta
+          sourced_companies: Company[]
+          sourced_chat: ChatMessage[]
+          created_at: string
+          updated_at: string
         }
         Insert: {
           id?: string
+          name: string
+          title: string
+          description?: string | null
+          industry?: string | null
+          meta?: WorkspaceMeta
+          sourced_companies?: Company[]
+          sourced_chat?: ChatMessage[]
           created_at?: string
           updated_at?: string
-          title: string
-          content?: string | null
-          published?: boolean
-          author_id?: string | null
         }
         Update: {
           id?: string
-          created_at?: string
-          updated_at?: string
+          name?: string
           title?: string
-          content?: string | null
-          published?: boolean
-          author_id?: string | null
+          description?: string | null
+          industry?: string | null
+          meta?: WorkspaceMeta
+          sourced_companies?: Company[]
+          sourced_chat?: ChatMessage[]
+          created_at?: string
+          updated_at?: string
         }
       }
     }
-    Views: {
-      // Add views here
-    }
-    Functions: {
-      // Add functions here
-    }
-    Enums: {
-      // Add enums here
-    }
+    Views: {}
+    Functions: {}
+    Enums: {}
   }
 }
+
+// Workspace metadata - now contains additional optional fields
+export interface WorkspaceMeta {
+  target_check_size?: string
+  focus_areas?: string[]
+  [key: string]: any
+}
+
+// Company object structure
+export interface Company {
+  id: string
+  name: string
+  domain: string
+  sector: string
+  stage: string
+  kpis: {
+    arr?: number
+    growth_rate?: number
+    burn_rate?: number
+    [key: string]: any
+  }
+  sources: Array<{
+    type: string
+    url: string
+    [key: string]: any
+  }>
+  metadata: {
+    employees?: number
+    founded?: string
+    hq?: string
+    [key: string]: any
+  }
+  last_refreshed_at: string
+}
+
+// Chat message structure
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  ts: string
+  company_refs: string[]
+  metadata?: Record<string, any>
+}
+
+// Type aliases for convenience
+export type Workspace = Database['public']['Tables']['workspaces']['Row']
+export type WorkspaceInsert = Database['public']['Tables']['workspaces']['Insert']
+export type WorkspaceUpdate = Database['public']['Tables']['workspaces']['Update']

@@ -2,7 +2,7 @@ import { createBrowserClient } from '@supabase/ssr'
 
 /**
  * Creates a Supabase client for use in Client Components.
- * This client can be used in components marked with 'use client'.
+ * Simplified for PE Analyst hackathon demo - no auth required.
  */
 export function createClient() {
   return createBrowserClient(

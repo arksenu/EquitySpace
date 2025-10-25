@@ -1,98 +1,35 @@
--- Supabase Database Setup Script
--- Run this in your Supabase SQL editor to create the example tables
+-- Supabase Database Setup Script for PE Analyst Hackathon Demo
+-- Run this in your Supabase SQL editor to create the workspaces table
 
 -- Enable UUID extension
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
--- Create profiles table (extends auth.users)
-CREATE TABLE IF NOT EXISTS public.profiles (
-  id UUID REFERENCES auth.users(id) ON DELETE CASCADE PRIMARY KEY,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-  email TEXT,
-  full_name TEXT,
-  avatar_url TEXT,
-  username TEXT UNIQUE
-);
+-- Drop existing table if it exists (for clean setup)
+DROP TABLE IF EXISTS public.workspaces CASCADE;
 
--- Create posts table
-CREATE TABLE IF NOT EXISTS public.posts (
-  id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+-- Create workspaces table with JSONB fields for companies and chat
+CREATE TABLE public.workspaces (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  name TEXT NOT NULL,
   title TEXT NOT NULL,
-  content TEXT,
-  published BOOLEAN DEFAULT false,
-  author_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL
+  description TEXT,
+  industry TEXT,
+  meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+  sourced_companies JSONB NOT NULL DEFAULT '[]'::jsonb,
+  sourced_chat JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT timezone('utc'::text, now()),
+  updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT timezone('utc'::text, now())
 );
 
 -- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS posts_author_id_idx ON public.posts(author_id);
-CREATE INDEX IF NOT EXISTS posts_created_at_idx ON public.posts(created_at DESC);
+CREATE INDEX IF NOT EXISTS workspaces_name_idx ON public.workspaces(name);
+CREATE INDEX IF NOT EXISTS workspaces_industry_idx ON public.workspaces(industry);
+CREATE INDEX IF NOT EXISTS workspaces_created_at_idx ON public.workspaces(created_at DESC);
+CREATE INDEX IF NOT EXISTS workspaces_sourced_companies_idx ON public.workspaces USING GIN(sourced_companies);
+CREATE INDEX IF NOT EXISTS workspaces_sourced_chat_idx ON public.workspaces USING GIN(sourced_chat);
 
--- Enable Row Level Security (RLS)
-ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.posts ENABLE ROW LEVEL SECURITY;
-
--- Create RLS policies for profiles
--- Allow users to view all profiles
-CREATE POLICY "Profiles are viewable by everyone" 
-  ON public.profiles 
-  FOR SELECT 
-  USING (true);
-
--- Allow users to update their own profile
-CREATE POLICY "Users can update own profile" 
-  ON public.profiles 
-  FOR UPDATE 
-  USING (auth.uid() = id);
-
--- Create RLS policies for posts
--- Allow everyone to view published posts
-CREATE POLICY "Published posts are viewable by everyone" 
-  ON public.posts 
-  FOR SELECT 
-  USING (published = true);
-
--- Allow authenticated users to view all their own posts
-CREATE POLICY "Users can view own posts" 
-  ON public.posts 
-  FOR SELECT 
-  USING (auth.uid() = author_id);
-
--- Allow authenticated users to create posts
-CREATE POLICY "Authenticated users can create posts" 
-  ON public.posts 
-  FOR INSERT 
-  WITH CHECK (auth.uid() IS NOT NULL);
-
--- Allow users to update their own posts
-CREATE POLICY "Users can update own posts" 
-  ON public.posts 
-  FOR UPDATE 
-  USING (auth.uid() = author_id);
-
--- Allow users to delete their own posts
-CREATE POLICY "Users can delete own posts" 
-  ON public.posts 
-  FOR DELETE 
-  USING (auth.uid() = author_id);
-
--- Create function to automatically create profile on user signup
-CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS TRIGGER AS $$
-BEGIN
-  INSERT INTO public.profiles (id, email)
-  VALUES (new.id, new.email);
-  RETURN new;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
--- Create trigger to call the function on user creation
-DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
-CREATE TRIGGER on_auth_user_created
-  AFTER INSERT ON auth.users
-  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+-- Disable RLS for hackathon demo (no authentication needed)
+ALTER TABLE public.workspaces DISABLE ROW LEVEL SECURITY;
 
 -- Create function to update updated_at timestamp
 CREATE OR REPLACE FUNCTION public.handle_updated_at()
@@ -103,23 +40,93 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Create triggers to automatically update updated_at
-DROP TRIGGER IF EXISTS set_profiles_updated_at ON public.profiles;
-CREATE TRIGGER set_profiles_updated_at
-  BEFORE UPDATE ON public.profiles
+-- Create trigger to automatically update updated_at
+DROP TRIGGER IF EXISTS set_workspaces_updated_at ON public.workspaces;
+CREATE TRIGGER set_workspaces_updated_at
+  BEFORE UPDATE ON public.workspaces
   FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 
-DROP TRIGGER IF EXISTS set_posts_updated_at ON public.posts;
-CREATE TRIGGER set_posts_updated_at
-  BEFORE UPDATE ON public.posts
-  FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+-- Enable realtime for workspaces table (optional - for live updates)
+ALTER PUBLICATION supabase_realtime ADD TABLE public.workspaces;
 
--- Enable realtime for posts table (optional)
-ALTER PUBLICATION supabase_realtime ADD TABLE public.posts;
+-- Insert demo workspaces with sample data
+INSERT INTO public.workspaces (name, title, description, industry, meta, sourced_companies, sourced_chat)
+VALUES 
+  (
+    'Healthcare Tech Pipeline',
+    'Q4 2025 Healthcare Technology Opportunities',
+    'Sourcing and evaluating high-growth healthcare technology startups with strong ARR metrics and Series A/B potential',
+    'Healthcare Technology',
+    '{"target_check_size": "5-10M", "focus_areas": ["Digital Health", "MedTech", "Healthcare AI"]}'::jsonb,
+    '[
+      {
+        "id": "cmp_001",
+        "name": "MedTech Solutions",
+        "domain": "medtechsolutions.com",
+        "sector": "Healthcare",
+        "stage": "Series A",
+        "kpis": {"arr": 3500000, "growth_rate": 0.15, "burn_rate": 250000},
+        "sources": [{"type": "exa", "url": "https://example.com/medtech"}],
+        "metadata": {"employees": 45, "founded": "2021", "hq": "San Francisco, CA"},
+        "last_refreshed_at": "2025-10-25T19:00:00Z"
+      },
+      {
+        "id": "cmp_002",
+        "name": "HealthAI Analytics",
+        "domain": "healthai.io",
+        "sector": "Healthcare",
+        "stage": "Seed",
+        "kpis": {"arr": 1200000, "growth_rate": 0.25, "burn_rate": 150000},
+        "sources": [{"type": "exa", "url": "https://example.com/healthai"}],
+        "metadata": {"employees": 18, "founded": "2023", "hq": "Austin, TX"},
+        "last_refreshed_at": "2025-10-25T19:00:00Z"
+      }
+    ]'::jsonb,
+    '[
+      {
+        "id": "msg_001",
+        "role": "user",
+        "content": "Find healthcare startups with >$1M ARR",
+        "ts": "2025-10-25T18:00:00Z",
+        "company_refs": []
+      },
+      {
+        "id": "msg_002",
+        "role": "assistant",
+        "content": "Found 2 healthcare startups matching your criteria. MedTech Solutions has $3.5M ARR with 15% growth, and HealthAI Analytics shows $1.2M ARR with 25% growth.",
+        "ts": "2025-10-25T18:01:00Z",
+        "company_refs": ["cmp_001", "cmp_002"]
+      }
+    ]'::jsonb
+  ),
+  (
+    'FinTech Growth Companies',
+    'High-Growth FinTech Investment Opportunities',
+    'Identifying and analyzing fintech companies with disruptive technology, strong growth metrics, and Series B/C potential',
+    'Financial Technology',
+    '{"target_check_size": "10-20M", "focus_areas": ["Payments", "Banking Infrastructure", "Crypto/DeFi", "InsurTech"]}'::jsonb,
+    '[]'::jsonb,
+    '[]'::jsonb
+  ),
+  (
+    'Enterprise SaaS',
+    'B2B SaaS Platform Investments',
+    'Evaluating enterprise SaaS companies with proven product-market fit, strong unit economics, and expansion potential',
+    'Enterprise Software',
+    '{"target_check_size": "15-30M", "focus_areas": ["AI/ML Platforms", "DevOps", "Security", "Data Infrastructure"]}'::jsonb,
+    '[]'::jsonb,
+    '[]'::jsonb
+  );
 
--- Insert some sample data (optional - remove in production)
--- Note: You'll need to have at least one user in auth.users for this to work
--- INSERT INTO public.posts (title, content, published) 
--- VALUES 
---   ('Welcome to Supabase', 'This is your first post!', true),
---   ('Getting Started', 'Learn how to use Supabase with Next.js', true);
+-- Verify the setup
+SELECT 
+  id,
+  name,
+  title,
+  description,
+  industry,
+  jsonb_array_length(sourced_companies) as company_count,
+  jsonb_array_length(sourced_chat) as message_count,
+  created_at
+FROM public.workspaces
+ORDER BY created_at DESC;
