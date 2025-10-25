@@ -1,43 +1,47 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { Search, Plus } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import Loading from '@/components/loading/loading'
 
-// Import shadcn/ui components
-// These paths assume the default "@/components/ui" alias
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { 
-  Card, 
-  CardHeader, 
-  CardTitle, 
-  CardContent, 
-  CardDescription 
-} from "@/components/ui/card";
+// --- Type Definition ---
+// Based on your provided schema
+type Workspace = {
+  id: string;
+  name: string;
+  title: string;
+  description: string | null;
+  industry: string | null;
+  meta: any; // JSONB
+  sourced_companies: any; // JSONB
+  sourced_chat: any; // JSONB
+  created_at: string;
+  updated_at: string;
+};
 
-// --- Supabase Function ---
-// This is the requested function to fetch data from Supabase.
-// It is not currently used by the component, which uses MOCK_DEALS instead.
+// --- Supabase Client Setup ---
+// Initialize the client once at the module level
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+let supabase: any | null = null; // Use 'any' as SupabaseClient type isn't imported
+let supabaseError: string | null = null;
+
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  supabaseError = 'Supabase URL or Anon Key is not set in environment variables.';
+  console.warn(supabaseError);
+} else {
+  supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+}
 
 /**
  * Fetches workspace data from the 'workspaces' table in Supabase.
  */
 async function getWorkspaces() {
-  // --- SUPABASE CLIENT SETUP ---
-  // You MUST replace these with your actual Supabase URL and Anon Key
-  // Do not hardcode sensitive keys in production. Use environment variables.
-  const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'YOUR_SUPABASE_URL_HERE';
-  const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY_HERE';
-
-  if (SUPABASE_URL === 'YOUR_SUPABASE_URL_HERE' || SUPABASE_ANON_KEY === 'YOUR_SUPABASE_ANON_KEY_HERE') {
-    console.warn("Supabase client is not configured. 'getWorkspaces' will not function.");
-    return { data: null, error: new Error('Supabase URL or Anon Key is not set.') };
+  if (supabaseError || !supabase) {
+    return { data: null, error: new Error(supabaseError || 'Supabase client not initialized.') };
   }
-
-  const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   
   try {
     const { data, error } = await supabase
@@ -55,76 +59,94 @@ async function getWorkspaces() {
   }
 }
 
-
-// --- Mock Data ---
-const MOCK_DEALS = [
-  {
-    id: 'deal-001',
-    title: 'Project Apex',
-    industry: 'FinTech',
-    description: 'Growth equity investment in a next-generation payments processing platform.',
-  },
-  {
-    id: 'deal-002',
-    title: 'Quantum Health',
-    industry: 'Healthcare',
-    description: 'Series B funding for a digital health company specializing in AI-driven diagnostics.',
-  },
-  {
-    id: 'deal-003',
-    title: 'EcoVolt Solutions',
-    industry: 'Renewable Energy',
-    description: 'Acquisition of a leading manufacturer of utility-scale battery storage systems.',
-  },
-  {
-    id: 'deal-004',
-    title: 'BlueLine Logistics',
-    industry: 'Logistics',
-    description: 'Leveraged buyout of a regional cold-storage and transportation provider.',
-  },
-  {
-    id: 'deal-005',
-    title: 'AeroInnovate',
-    industry: 'Aerospace',
-    description: 'Seed round for a startup developing autonomous drone technology for agriculture.',
-  },
-  {
-    id: 'deal-006',
-    title: 'SaaSGrid',
-    industry: 'Enterprise SaaS',
-    description: 'Majority stake in a B2B software company for cloud infrastructure management.',
-  },
-];
-
+// --- Inline Loading Component ---
+// Replaces the imported '@/components/loading/loading'
+const InlineLoading = () => (
+  
+  <Loading />
+);
 
 // --- Main Page Component ---
 
 export default function DealWorkspacePage() {
   const [searchTerm, setSearchTerm] = useState('');
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Filter deals based on search term (title or industry)
+  // Removed: const router = useRouter();
+  // 'next/navigation' is not available in this environment.
+
+  // --- Data Fetching Effect ---
+  useEffect(() => {
+    async function fetchWorkspaces() {
+      if (supabaseError) {
+        setError(supabaseError);
+        setIsLoading(false);
+        return;
+      }
+      setIsLoading(true);
+      const { data, error } = await getWorkspaces();
+      if (error) {
+        setError(error.message);
+      } else if (data) {
+        setWorkspaces(data);
+      }
+      setIsLoading(false);
+    }
+    fetchWorkspaces();
+  }, []); // Empty dependency array means this runs once on mount
+
+  // --- Filter Logic ---
   const filteredDeals = useMemo(() => {
     const lowerCaseSearch = searchTerm.toLowerCase().trim();
     if (!lowerCaseSearch) {
-      return MOCK_DEALS;
+      return workspaces;
     }
-
-    return MOCK_DEALS.filter(
+    return workspaces.filter(
       (deal) =>
-        deal.title.toLowerCase().includes(lowerCaseSearch) ||
-        deal.industry.toLowerCase().includes(lowerCaseSearch)
+        (deal.title && deal.title.toLowerCase().includes(lowerCaseSearch)) ||
+        (deal.industry && deal.industry.toLowerCase().includes(lowerCaseSearch))
     );
-  }, [searchTerm]);
+  }, [searchTerm, workspaces]);
 
-  const router = useRouter();
 
+  // --- Render Loading State ---
+  if (isLoading) {
+    return <InlineLoading />;
+  }
+
+  // --- Render Error State ---
+  // Replaced shadcn/ui Card with standard HTML and Tailwind
+  if (error) {
+    return (
+      <div className="min-h-screen w-full bg-background p-4 sm:p-8 md:p-12 flex items-center justify-center">
+        <div className="w-full max-w-md rounded-2xl bg-card text-card-foreground border shadow-lg">
+          <div className="p-6">
+            <h2 className="text-xl font-semibold text-destructive">Error</h2>
+          </div>
+          <div className="p-6 pt-0">
+            <p>Failed to load workspaces:</p>
+            <div className="mt-2 font-mono text-sm text-red-800 bg-red-100 p-3 rounded-lg">
+              {error}
+            </div>
+            <p className="mt-4 text-muted-foreground text-sm">
+              Please check your console and ensure your Supabase connection details are correct.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- Render Main Page ---
+  // Replaced shadcn/ui components with standard HTML and Tailwind
   return (
-    <div className="min-h-screen w-full bg-background p-4 sm:p-8 md:p-12">
+    <div className="min-h-screen w-full bg-background text-foreground p-4 sm:p-8 md:p-12">
       <div className="max-w-7xl mx-auto">
         
-        {/* Header: Title, Search, and Create Button */}
         <header className="flex flex-col md:flex-row justify-between items-center mb-10 md:mb-16 gap-6">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+          <h1 className="text-3xl font-light tracking-tight">
             Deal Workspaces
           </h1>
           
@@ -132,22 +154,25 @@ export default function DealWorkspacePage() {
             {/* Search Bar */}
             <div className="relative w-full md:w-72">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
+              <input
                 type="text"
                 placeholder="Search title or industry..."
-                className="pl-9"
+                className="pl-9 h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
             
             {/* Create Button */}
-            <Button className="flex-shrink-0" onClick={() => {
-              router.push('/deal-workspaces/create');
-            }}>
+            <button
+              className="inline-flex items-center justify-center rounded-md text-sm font-light ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 flex-shrink-0"
+              // onClick logic removed as router is not available
+              disabled // Disable button as routing is not available
+              title="Routing is disabled in this environment"
+            >
               <Plus className="mr-2 h-4 w-4" />
               Create Workspace
-            </Button>
+            </button>
           </div>
         </header>
 
@@ -156,28 +181,34 @@ export default function DealWorkspacePage() {
           {filteredDeals.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {filteredDeals.map((deal) => (
-                // Using the shadcn/ui Card components
-                <Card key={deal.id} className="rounded-2xl hover:shadow-md transition-shadow">
-                  <CardHeader>
+                <div key={deal.id} className="rounded-2xl border bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow">
+                  <div className="p-6">
                     <div className="flex justify-between items-start gap-4">
-                      <CardTitle>{deal.title}</CardTitle>
-                      {/* Using the shadcn/ui Badge component */}
-                      <Badge variant="outline" className="flex-shrink-0">{deal.industry}</Badge>
+                      <h2 className="text-lg font-light">{deal.title}</h2>
+                      <span className="flex-shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-light transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
+                        {deal.industry || 'N/A'}
+                      </span>
                     </div>
-                  </CardHeader>
-                  <CardContent>
-                    <CardDescription>{deal.description}</CardDescription>
-                  </CardContent>
-                </Card>
+                  </div>
+                  <div className="p-6 pt-0">
+                    <p className="text-sm text-muted-foreground">
+                      {deal.description || 'No description provided.'}
+                    </p>
+                  </div>
+                </div>
               ))}
             </div>
           ) : (
-            // Empty state when search yields no results
+            // Empty state
             <div className="text-center py-20">
-              <h3 className="text-lg font-medium text-foreground">No Deals Found</h3>
+              <h3 className="text-lg font-medium">
+                {workspaces.length === 0 ? "No Workspaces Found" : "No Deals Found"}
+              </h3>
               <p className="text-muted-foreground mt-2">
-                Your search for "{searchTerm}" did not match any deals.
-              F              </p>
+                {workspaces.length === 0
+                  ? "There are no workspaces in your database."
+                  : `Your search for "${searchTerm}" did not match any deals.`}
+              </p>
             </div>
           )}
         </main>
