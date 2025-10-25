@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from 'react';
-// Removed: import { useRouter } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
-import { 
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
+import type { WorkspaceInsert } from '@/lib/supabase/types';
+import {
   PackageSearch, // Icon for "Source"
   Archive,       // Icon for "Existing"
   ArrowLeft,
@@ -11,60 +12,57 @@ import {
 } from 'lucide-react';
 
 // Import shadcn/ui components
-// These paths assume the default "@/components/ui" alias
 import { Button } from "@/components/ui/button";
-import { 
-  Card, 
-  CardHeader, 
-  CardTitle, 
-  CardDescription, 
-  CardContent 
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { 
-  Select, 
-  SelectContent, 
-  SelectItem, 
-  SelectTrigger, 
-  SelectValue 
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
 // --- Constants ---
 const INDUSTRIES = [
-  "FinTech",
-  "Healthcare",
+  "Financial Technology",
+  "Healthcare Technology",
+  "Enterprise Software",
   "Renewable Energy",
   "Logistics",
   "Aerospace",
-  "Enterprise SaaS",
   "Consumer Tech",
   "Real Estate",
   "Manufacturing",
+  "Biotechnology",
+  "Education Technology",
+  "Cybersecurity",
 ];
-
-// --- Supabase Client Setup ---
-// You MUST replace these with your actual Supabase URL and Anon Key
-// Do not hardcode sensitive keys in production. Use environment variables.
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'YOUR_SUPABASE_URL_HERE';
-const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'YOUR_SUPABASE_ANON_KEY_HERE';
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // --- Main Page Component ---
 
 export default function CreateWorkspacePage() {
-  // Removed: const router = useRouter();
+  const router = useRouter();
+  const supabase = createClient();
+
   const [step, setStep] = useState(1);
   const [workspaceData, setWorkspaceData] = useState({
     type: '',
+    name: '',
     title: '',
     description: '',
     industry: '',
   });
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
   /**
    * Handles selecting the workspace type and moving to step 2
@@ -92,49 +90,64 @@ export default function CreateWorkspacePage() {
   /**
    * Handles the final form submission
    */
-  const handleSubmit = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
 
-    // 1. Generate new UUID
-    const newUuid = crypto.randomUUID();
-
-    // 2. Final JSON data
-    const finalData = {
-      id: newUuid, // Assuming 'id' is the UUID column
-      title: workspaceData.title,
-      description: workspaceData.description,
-      industry: workspaceData.industry,
-      type: workspaceData.type, // From step 1
-      created_at: new Date().toISOString(),
-    };
-
-    // 3. Print JSON to console
-    console.log("Submitting Workspace Data:", JSON.stringify(finalData, null, 2));
-
     try {
-      if (SUPABASE_URL === 'YOUR_SUPABASE_URL_HERE' || SUPABASE_ANON_KEY === 'YOUR_SUPABASE_ANON_KEY_HERE') {
-        throw new Error("Supabase client is not configured. Cannot submit.");
+      // Validate required fields
+      if (!workspaceData.title || !workspaceData.description || !workspaceData.industry) {
+        throw new Error("Please fill in all required fields");
       }
-      
-      // 4. Submit to Supabase
+
+      // Generate a URL-friendly name from the title
+      const name = workspaceData.title
+        .toLowerCase()
+        .replace(/\s+/g, '-')
+        .replace(/[^a-z0-9-]/g, '');
+
+      // Prepare workspace data matching our schema
+      const workspaceToInsert: WorkspaceInsert = {
+        name: name || `workspace-${Date.now()}`,
+        title: workspaceData.title,
+        description: workspaceData.description,
+        industry: workspaceData.industry,
+        meta: {
+          workspace_type: workspaceData.type,
+          target_check_size: "",
+          focus_areas: []
+        },
+        sourced_companies: [],
+        sourced_chat: []
+      };
+
+      console.log("Creating workspace:", workspaceToInsert);
+
+      // Submit to Supabase
       const { data, error: supabaseError } = await supabase
-        .from('workspaces') // Your table name
-        .insert([finalData])
-        .select();
+        .from('workspaces')
+        .insert(workspaceToInsert)
+        .select()
+        .single();
 
       if (supabaseError) {
-        throw supabaseError;
+        console.error('Supabase error:', supabaseError);
+        throw new Error(supabaseError.message);
       }
 
-      // 5. Redirect on success
-      // Use window.location for redirect to avoid Next.js router dependency in this environment
-      window.location.href = `/deal-workspaces/${newUuid}`;
+      if (!data) {
+        throw new Error("Failed to create workspace - no data returned");
+      }
+
+      console.log("Workspace created successfully:", data);
+
+      // Redirect to the new workspace page
+      router.push(`/deal-workspaces/${data.id}`);
 
     } catch (err: any) {
-      console.error('Submission error:', err.message);
-      setError(err.message);
+      console.error('Submission error:', err);
+      setError(err.message || "An error occurred while creating the workspace");
       setIsLoading(false);
     }
   };
@@ -142,7 +155,7 @@ export default function CreateWorkspacePage() {
   return (
     <div className="min-h-screen w-full bg-background p-4 sm:p-8 md:p-12">
       <div className={`${step === 1 ? 'max-w-4xl' : 'max-w-2xl'} mx-auto transition-all duration-300`}>
-        
+
         {/* Step 1: Select Type */}
         {step === 1 && (
           <div className="text-center mt-64">
@@ -153,7 +166,7 @@ export default function CreateWorkspacePage() {
               Start by choosing the type of target you are sourcing.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <Card 
+              <Card
                 className="cursor-pointer hover:border-primary transition-all rounded-2xl"
                 onClick={() => handleTypeSelect('source_target')}
               >
@@ -165,7 +178,7 @@ export default function CreateWorkspacePage() {
                   </CardDescription>
                 </CardHeader>
               </Card>
-              <Card 
+              <Card
                 className="cursor-pointer hover:border-primary transition-all rounded-2xl"
                 onClick={() => handleTypeSelect('existing_target')}
               >
@@ -185,9 +198,9 @@ export default function CreateWorkspacePage() {
         {step === 2 && (
           <Card className="w-full rounded-2xl">
             <CardHeader>
-              <Button 
-                variant="outline" 
-                size="sm" 
+              <Button
+                variant="outline"
+                size="sm"
                 className="mb-4 w-fit"
                 onClick={() => setStep(1)}
               >
@@ -200,10 +213,10 @@ export default function CreateWorkspacePage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={(e: React.FormEvent<HTMLFormElement>) => handleSubmit(e as any)} className="space-y-6">
+              <form onSubmit={handleSubmit} className="space-y-6">
                 <div className="space-y-2">
                   <Label htmlFor="title">Title (e.g., Project Apex)</Label>
-                  <Input 
+                  <Input
                     id="title"
                     name="title"
                     value={workspaceData.title}
@@ -212,23 +225,23 @@ export default function CreateWorkspacePage() {
                     required
                   />
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label htmlFor="description">Description</Label>
                   <Textarea
                     id="description"
                     name="description"
                     value={workspaceData.description}
-                    onChange={handleChange as any}
+                    onChange={(e) => setWorkspaceData(prev => ({ ...prev, description: e.target.value }))}
                     placeholder="A brief summary of the deal..."
                     required
                   />
                 </div>
-                
+
                 <div className="space-y-2">
                   <Label htmlFor="industry">Industry</Label>
-                  <Select 
-                    onValueChange={handleIndustryChange} 
+                  <Select
+                    onValueChange={handleIndustryChange}
                     value={workspaceData.industry}
                     required
                   >
@@ -244,11 +257,11 @@ export default function CreateWorkspacePage() {
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 {error && (
                   <p className="text-sm text-destructive">{error}</p>
                 )}
-                
+
                 <Button type="submit" className="w-full" disabled={isLoading}>
                   {isLoading ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
